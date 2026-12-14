@@ -1,0 +1,5 @@
+{
+  "name": "Pedido Já",
+  "description": "Pedidos por voz para loja de tênis e roupas, com login do administrador, cadastro de clientes e resumo de vendas.",
+  "requestFramePermissions": ["microphone"]
+}

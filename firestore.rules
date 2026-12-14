@@ -1,0 +1,50 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Tudo fechado por padrão
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Administradores: os e-mails abaixo (mantenha igual a lib/config.ts)
+    // ou um documento em /admins/{uid} criado por você no console.
+    function isAdmin() {
+      return request.auth != null && request.auth.token.email_verified == true && (
+        request.auth.token.email in ['emerson9762@gmail.com'] ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    match /clientes/{id} {
+      allow read, delete: if isAdmin();
+      allow create, update: if isAdmin()
+        && request.resource.data.nome is string
+        && request.resource.data.nome.size() >= 2
+        && request.resource.data.nome.size() <= 120;
+    }
+
+    match /pedidos/{id} {
+      allow read, delete: if isAdmin();
+      allow create, update: if isAdmin()
+        && request.resource.data.itens is list
+        && request.resource.data.itens.size() <= 100
+        && request.resource.data.status in ['Pendente', 'Pago', 'Entregue'];
+    }
+
+    match /fotos/{id} {
+      allow read, delete: if isAdmin();
+      allow create, update: if isAdmin()
+        && request.resource.data.img is string
+        && request.resource.data.img.size() < 900000;
+    }
+
+    match /config/contador {
+      allow read, write: if isAdmin();
+    }
+
+    match /admins/{uid} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow write: if false;
+    }
+  }
+}
