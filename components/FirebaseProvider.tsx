@@ -2,8 +2,8 @@
 
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import {
-  onAuthStateChanged, signInWithPopup, signInWithEmailAndPassword, sendEmailVerification,
-  sendPasswordResetEmail, signOut, type User,
+  onAuthStateChanged, signInWithPopup, signInWithRedirect, getRedirectResult, signInWithEmailAndPassword, sendEmailVerification,
+  sendPasswordResetEmail, signOut, type User, type AuthProvider,
 } from 'firebase/auth';
 import { collection, doc, getDoc, limit, onSnapshot, orderBy, query } from 'firebase/firestore';
 import { auth, db, googleProvider, appleProvider, firebaseConfigurado } from '@/lib/firebase';
@@ -24,6 +24,7 @@ interface Ctx {
   esqueciSenha: (email: string) => Promise<void>;
   reenviarVerificacao: () => Promise<void>;
   sair: () => Promise<void>;
+  erroLogin: string;
 }
 
 const FirebaseContext = createContext<Ctx | null>(null);
@@ -49,9 +50,12 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
   const [pedidos, setPedidos] = useState<Pedido[]>([]);
   const [carregando, setCarregando] = useState(true);
   const [fotos, setFotos] = useState<Record<string, Foto>>({});
+  const [erroLogin, setErroLogin] = useState('');
 
   useEffect(() => {
     if (!firebaseConfigurado) return;
+    // volta de um login feito por redirecionamento (quando a janela foi bloqueada)
+    getRedirectResult(auth).catch((e) => setErroLogin(mensagemErro(e)));
     return onAuthStateChanged(auth, async (u) => {
       setUser(u);
       setAdminDoc(false);
@@ -85,20 +89,31 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
     return () => { u1(); u2(); u3(); };
   }, [isAdmin]);
 
+  // tenta abrir a janela do Google/Apple; se o navegador bloquear, faz o login na própria aba
+  async function social(p: AuthProvider) {
+    setErroLogin('');
+    try {
+      await signInWithPopup(auth, p);
+    } catch (e) {
+      const c = (e as { code?: string })?.code || '';
+      if (/popup-blocked|operation-not-supported|web-storage-unsupported/.test(c)) {
+        await signInWithRedirect(auth, p);
+        return;
+      }
+      throw new Error(mensagemErro(e));
+    }
+  }
+
   const value: Ctx = {
-    user, authReady, isAdmin, clientes, pedidos, carregando, fotos,
+    user, authReady, isAdmin, clientes, pedidos, carregando, fotos, erroLogin,
     async entrarEmail(email, senha) {
       try {
         const r = await signInWithEmailAndPassword(auth, email.trim(), senha);
         if (!r.user.emailVerified) await sendEmailVerification(r.user).catch(() => undefined);
       } catch (e) { throw new Error(mensagemErro(e)); }
     },
-    async entrarGoogle() {
-      try { await signInWithPopup(auth, googleProvider); } catch (e) { throw new Error(mensagemErro(e)); }
-    },
-    async entrarApple() {
-      try { await signInWithPopup(auth, appleProvider); } catch (e) { throw new Error(mensagemErro(e)); }
-    },
+    entrarGoogle: () => social(googleProvider),
+    entrarApple: () => social(appleProvider),
     async esqueciSenha(email) {
       try { await sendPasswordResetEmail(auth, email.trim()); } catch (e) { throw new Error(mensagemErro(e)); }
     },

@@ -5,7 +5,7 @@ import { ShoppingBag } from 'lucide-react';
 import { useFirebase } from './FirebaseProvider';
 
 export function Login() {
-  const { entrarEmail, entrarGoogle, entrarApple, esqueciSenha } = useFirebase();
+  const { entrarEmail, entrarGoogle, entrarApple, esqueciSenha, erroLogin } = useFirebase();
   const [email, setEmail] = useState('');
   const [senha, setSenha] = useState('');
   const [ver, setVer] = useState(false);
@@ -46,7 +46,7 @@ export function Login() {
               Entrar com Apple
             </button>
           </div>
-          {erro && <p className="err" role="alert">{erro}</p>}
+          {(erro || erroLogin) && <p className="err" role="alert">{erro || erroLogin}</p>}
           {info && <p className="ok" role="status">{info}</p>}
           <div className="ou"><span>ou entre com e-mail</span></div>
           <form onSubmit={enviar} noValidate>
